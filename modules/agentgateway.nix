@@ -122,16 +122,28 @@ in
       '';
     };
 
+    dynamicUser = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Run the service as a systemd dynamic user. When enabled,
+        {option}`user` and {option}`group` are ignored, and
+        {option}`dataDir` must be a direct child of `/var/lib` so it can be
+        managed with `StateDirectory`. Disable this if the service needs a
+        stable UID/GID or extra group memberships.
+      '';
+    };
+
     user = lib.mkOption {
       type = lib.types.str;
       default = "agentgateway";
-      description = "User the service runs as.";
+      description = "User the service runs as when {option}`dynamicUser` is disabled.";
     };
 
     group = lib.mkOption {
       type = lib.types.str;
       default = "agentgateway";
-      description = "Group the service runs as.";
+      description = "Group the service runs as when {option}`dynamicUser` is disabled.";
     };
 
     dataDir = lib.mkOption {
@@ -175,20 +187,28 @@ in
         assertion = !(cfg.configFile != null && cfg.settings != { });
         message = "services.agentgateway: set either `settings` or `configFile`, not both.";
       }
+      {
+        assertion = !cfg.dynamicUser || builtins.dirOf cfg.dataDir == "/var/lib";
+        message = "services.agentgateway: with `dynamicUser` enabled, `dataDir` must be a direct child of /var/lib (for StateDirectory).";
+      }
     ];
 
-    users.users.${cfg.user} = {
-      isSystemUser = true;
-      group = cfg.group;
-      home = cfg.dataDir;
-      description = "agentgateway service user";
+    users.users = lib.optionalAttrs (!cfg.dynamicUser) {
+      ${cfg.user} = {
+        isSystemUser = true;
+        group = cfg.group;
+        home = cfg.dataDir;
+        description = "agentgateway service user";
+      };
     };
 
-    users.groups.${cfg.group} = { };
+    users.groups = lib.optionalAttrs (!cfg.dynamicUser) {
+      ${cfg.group} = { };
+    };
 
     networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall cfg.ports;
 
-    systemd.tmpfiles.rules = [
+    systemd.tmpfiles.rules = lib.optionals (!cfg.dynamicUser) [
       "d ${cfg.dataDir} 0750 ${cfg.user} ${cfg.group} -"
     ];
 
@@ -205,8 +225,6 @@ in
 
       serviceConfig = {
         ExecStart = lib.escapeShellArgs args;
-        User = cfg.user;
-        Group = cfg.group;
         WorkingDirectory = cfg.dataDir;
         Restart = "on-failure";
         RestartSec = 3;
@@ -234,6 +252,14 @@ in
         RestrictNamespaces = true;
         LockPersonality = true;
         ReadWritePaths = [ cfg.dataDir ];
+      }
+      // lib.optionalAttrs cfg.dynamicUser {
+        DynamicUser = true;
+        StateDirectory = builtins.baseNameOf cfg.dataDir;
+      }
+      // lib.optionalAttrs (!cfg.dynamicUser) {
+        User = cfg.user;
+        Group = cfg.group;
       }
       // lib.optionalAttrs (!managedConfig) {
         ExecStartPre = initConfig;

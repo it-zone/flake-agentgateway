@@ -50,6 +50,11 @@ prefer `settings` or a writable path in that case. The same applies to the
 auto-generated session key: set `SESSION_KEY` (via `environment` or
 `environmentFile`) when the configuration file is read-only.
 
+By default the service runs as a systemd dynamic user. Set
+`services.agentgateway.dynamicUser = false` to use the static `agentgateway`
+user instead (for a stable UID/GID or extra group memberships). While the
+dynamic user is enabled, `dataDir` must be a direct child of `/var/lib`.
+
 ### Package
 
 ```sh

@@ -38,10 +38,11 @@ Add the flake as an input:
 }
 ```
 
-If `settings` is empty and no `configFile` is given, agentgateway bootstraps
-its own configuration in `$HOME/.config/agentgateway/config.yaml` inside
-`services.agentgateway.dataDir` (`/var/lib/agentgateway`), which you can then
-edit through the UI on `http://localhost:15000/ui`.
+If `settings` is empty and no `configFile` is given, the service runs from
+`services.agentgateway.configPath`
+(`/var/lib/agentgateway/config.yaml`). It is seeded with a minimal default
+configuration on first start and can then be edited through the UI on
+`http://localhost:15000/ui`.
 
 The UI writes changes back to the active configuration file. If you pass a
 read-only `configFile` (for example from the Nix store), UI editing will fail;

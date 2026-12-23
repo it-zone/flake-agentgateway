@@ -13,19 +13,32 @@ let
   settingsFile = yaml.generate "agentgateway.yaml" cfg.settings;
 
   # Precedence: an explicit configFile wins, then generated settings, then
-  # upstream's own bootstrap (it writes a default config into $HOME/.config).
+  # the writable configuration in dataDir (seeded on first start).
+  managedConfig = cfg.configFile != null || cfg.settings != { };
+
   effectiveConfigFile =
     if cfg.configFile != null then
       cfg.configFile
     else if cfg.settings != { } then
       settingsFile
     else
-      null;
+      cfg.configPath;
+
+  defaultConfig = yaml.generate "agentgateway-default.yaml" {
+    config.database.url = "sqlite://${cfg.dataDir}/data.db";
+    gateways.default.port = 4000;
+    ui.gateways = "default";
+  };
+
+  initConfig = pkgs.writeShellScript "agentgateway-init-config" ''
+    set -eu
+    if [ ! -e ${lib.escapeShellArg cfg.configPath} ]; then
+      ${pkgs.coreutils}/bin/install -D -m 0600 ${defaultConfig} ${lib.escapeShellArg cfg.configPath}
+    fi
+  '';
 
   args = [
     (lib.getExe cfg.package)
-  ]
-  ++ lib.optionals (effectiveConfigFile != null) [
     "-f"
     (toString effectiveConfigFile)
   ]
@@ -56,9 +69,10 @@ in
         See https://agentgateway.dev/docs/standalone/latest/documentation/configuration/overview/
         for the available sections (`config`, `gateways`, `routes`, `llm`, `mcp`, `ui`, ...).
 
-        If this is left empty and {option}`configFile` is unset, agentgateway
-        bootstraps its own configuration in `$HOME/.config/agentgateway/config.yaml`
-        (inside {option}`dataDir`).
+        If this is left empty and {option}`configFile` is unset, the service
+        runs from {option}`configPath`, a writable file in {option}`dataDir`
+        that is seeded with a minimal default configuration on first start and
+        can then be edited through the UI.
       '';
     };
 
@@ -72,6 +86,17 @@ in
         Note that the agentgateway UI writes configuration changes back to this
         file, so a read-only path (such as one in the Nix store) breaks editing
         from the UI.
+      '';
+    };
+
+    configPath = lib.mkOption {
+      type = lib.types.str;
+      default = "${cfg.dataDir}/config.yaml";
+      defaultText = lib.literalExpression ''"''${config.services.agentgateway.dataDir}/config.yaml"'';
+      description = ''
+        Writable configuration file used when neither {option}`settings` nor
+        {option}`configFile` is set. It is created with a minimal default
+        configuration if it does not exist yet.
       '';
     };
 
@@ -113,9 +138,8 @@ in
       type = lib.types.str;
       default = "/var/lib/agentgateway";
       description = ''
-        Directory for state: `HOME`, the SQLite request log, and the
-        bootstrapped configuration when neither {option}`settings` nor
-        {option}`configFile` is provided.
+        Directory for state: `HOME`, the SQLite request log and, by default,
+        the writable configuration file ({option}`configPath`).
       '';
     };
 
@@ -210,6 +234,9 @@ in
         RestrictNamespaces = true;
         LockPersonality = true;
         ReadWritePaths = [ cfg.dataDir ];
+      }
+      // lib.optionalAttrs (!managedConfig) {
+        ExecStartPre = initConfig;
       }
       // lib.optionalAttrs (cfg.environmentFile != null) {
         EnvironmentFile = cfg.environmentFile;

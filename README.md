@@ -13,7 +13,7 @@ Add the flake as an input:
 
 ```nix
 {
-  inputs.agentgateway.url = "github:you/flake-agentgateway";
+  inputs.agentgateway.url = "github:it-zone/flake-agentgateway";
 }
 ```
 
@@ -52,8 +52,8 @@ auto-generated session key: set `SESSION_KEY` (via `environment` or
 ### Package
 
 ```sh
-nix build github:you/flake-agentgateway#agentgateway
-nix build github:you/flake-agentgateway#agctl
+nix build github:it-zone/flake-agentgateway#agentgateway
+nix build github:it-zone/flake-agentgateway#agctl
 ```
 
 Or via the overlay:
